@@ -79,9 +79,116 @@ available and in use, label GPU allocation figures **allocated**, not
 **utilization**.
 
 The cluster metrics endpoint, account permissions, request volume, and refresh
-limits still need confirmation in issue #17. MIG slices, fractional GPUs, and
-memory-based requests also need investigation before comparing or normalizing
-GPU figures; see issues #14, #15, and #16.
+limits still need confirmation in issue #17. GPU units and memory-based requests
+must be validated before comparing or normalizing figures; see issues #14,
+#15, and #16.
+
+### MIG and fractional GPU investigation
+
+**Answer for Ryan:** the workloads response does not report server capacity, so
+it does not establish whether the MIG server's Run:ai API reports 8 or 56.
+[NVIDIA's MIG documentation](https://run-ai-docs.nvidia.com/self-hosted/platform-management/aiinitiatives/resources/mig-profiles)
+says that with **single** MIG strategy Run:ai discovers each slice as a GPU
+device. If this server uses single strategy with seven slices on each of eight
+physical GPUs, the documented expectation is **56 logical devices**, not 56
+physical GPUs. A request for 1 GPU then means **one MIG slice**. With **mixed**
+strategy, Run:ai identifies physical GPUs, but MIG profiles are not visible in
+its node APIs; third-party workloads request a specific profile instead. The
+server's strategy and actual API count have not been verified.
+For mixed-strategy third-party workloads, NVIDIA says a profile `Xg.Ygb` counts
+as `X` GPUs against project quota; that quota count is not a physical-device
+count.
+
+The other server's sharing implementation is also unverified. Under
+[Run:ai GPU fractions](https://run-ai-docs.nvidia.com/self-hosted/platform-management/runai-scheduler/resource-optimization/fractions),
+a single-device `portion` request of `0.5` represents half of one GPU's
+memory, not a guarantee of half its compute; `1` represents a whole GPU's
+memory. For third-party Kubernetes workloads, NVIDIA documents pod annotations
+`gpu-fraction` and `gpu-memory`, but their appearance in the workloads API is
+not verified. This is
+different from Kubernetes device-plugin time-slicing: there, a request for one
+replica grants shared access, not necessarily a fixed fraction of memory or
+compute. See [NVIDIA's time-slicing documentation](https://docs.nvidia.com/datacenter/cloud-native/gpu-operator/latest/gpu-sharing.html).
+Do not assume which mechanism the second server uses or that its `1` means a
+full B200 until its configuration and actual requests are checked.
+
+#### Workload fields and evidence
+
+The [2.26 workloads schema](https://run-ai-docs.nvidia.com/api/2.26/workloads/workloads)
+defines these fields, but does not define a universal MIG/fraction/full-GPU
+discriminator:
+
+| Field | What it tells us | Limitation |
+|-------|------------------|------------|
+| `workloadRequestedResources.gpuRequestType` | `portion` or `memory` request unit | Neither value identifies the sharing mechanism or a physical GPU |
+| `workloadRequestedResources.gpu.request` | Requested GPU amount for a portion request | `1` can refer to a logical device; it is not proof of a physical B200 |
+| `workloadRequestedResources.gpuMemory.request` | Requested memory for a memory request | No GPU count or MIG profile is implied |
+| `allocatedResources.gpu` / `allocatedResources.gpuMemory` | Allocated amount and memory | `gpu` is documented for portion requests; do not treat absent values as zero |
+| `workloadRequestedResources.extendedResources` | Names and quantities of extended resources, if present | May help identify an explicitly named profile; its presence and representation are not verified here |
+| `currentNodePools`, `requestedNodePools`, `clusterId` | Placement or scheduling context | A requested pool is not proof of actual placement; use pod/node data for actual placement |
+
+On December 11, 2026, the saved, one-page response had nine workloads: seven
+`portion` requests (six for `1`, one for `2`) and two without GPU request
+fields. Three running records each reported an allocated GPU value of `1`.
+No request/allocated `extendedResources` field or memory-type request appeared.
+The sample has no verified MIG strategy, physical-device mapping, or
+fractional-server example. The response was obtained with TLS verification
+disabled, so the server's identity was not verified.
+
+Sanitized excerpt of the observed *shape* (not evidence of device type):
+
+```json
+{
+  "workloadRequestedResources": {
+    "gpuRequestType": "portion",
+    "gpu": {"request": 1, "limit": 1}
+  },
+  "allocatedResources": {"gpu": 1}
+}
+```
+
+For comparison, this is a **hypothetical**, schema-shaped portion request,
+not an observed response or evidence that the second server uses Run:ai
+fractions:
+
+```json
+{
+  "workloadRequestedResources": {
+    "gpuRequestType": "portion",
+    "gpu": {"request": 0.5}
+  }
+}
+```
+
+#### Verification and dashboard implications
+
+1. Restore verified TLS and rotate the client secret used in the unverified
+   test as tracked in issue #2. A read-only `GET /api/v1/nodes` attempt on
+   December 11 failed certificate verification before authentication; no
+   inventory was obtained.
+2. With authorized read-only access, inspect the [2.26 nodes API](https://run-ai-docs.nvidia.com/api/2.26/organizations/nodes):
+   `GET /api/v1/nodes` returns `nodes[].gpuInfo.gpuCount` and `gpuType`;
+   identify the MIG node internally and compare its count with the known eight
+   physical devices and the configured profiles. Also compare
+   `GET /api/v1/nodes/telemetry` using `telemetryType=TOTAL_GPUS` and
+   `groupBy=Node`. Neither field's physical-versus-logical interpretation is
+   established for this installation; node counts and telemetry may differ.
+3. Ask infrastructure to confirm the MIG strategy, profile and physical
+   inventory, plus the second server's sharing mechanism and enforcement.
+   Compare known single-slice, fraction, full-device and memory requests with
+   their workload and [pod](https://run-ai-docs.nvidia.com/api/2.26/workloads/pods)
+   records. Pod `workloadId`, `nodeName`, `currentNodePool`,
+   `requestedResources`, and `allocatedResources` can help correlate actual
+   placement; keep identifiers and raw responses private. If needed, obtain
+   authorized Kubernetes resource names, labels and sharing configuration.
+   The documented `extendedResources` fields are candidates, not a proven
+   encoding for these workloads.
+4. Until verified, keep physical GPUs, MIG devices and fractional allocations
+   separate; do not sum them as physical GPUs or calculate physical GPU-hours.
+   The current summarizer's requested/allocated GPU totals are raw API
+   values, not normalized hardware totals, and may omit memory-based
+   allocations. Establish a reporting unit in #15 and handle memory requests
+   in #16 before using those totals on the dashboard.
 
 ## Repository layout
 

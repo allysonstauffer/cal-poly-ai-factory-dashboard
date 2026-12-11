@@ -96,6 +96,12 @@ before publication.
 
 ## Allocated vs. utilized GPUs
 
+GPU counts in this response are not necessarily physical GPUs: `1` may refer
+to a logical MIG device, and portion and memory requests need different
+interpretation. The current summarizer's totals are raw, potentially incomplete
+API values, not normalized physical GPU totals. See the MIG and fractional GPU
+investigation in [architecture.md](architecture.md) before comparing them.
+
 **Allocated** GPUs (`allocatedResources.gpu`) are what the scheduler has *reserved* for a
 workload. They can't be given to anyone else while the workload holds them, whether or not
 any computation is happening. A Jupyter notebook that holds 1 GPU overnight with no code running
