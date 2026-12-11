@@ -19,10 +19,10 @@ from pathlib import Path
 from typing import Any
 
 # =============================================================================
-# FIELD MAPPING: edit these once real data has been inspected.
+# FIELD MAPPING: update these if subsequent responses use different paths.
 # Each entry is a tuple of candidate paths, tried in order; the first one present
 # on a workload is used. Dots separate nested keys ("allocatedResources.gpu").
-# Names below are from the Run:ai API docs v2.25 (not yet checked against real data).
+# All paths were present in at least one saved Run:ai 2.26.50 workload response.
 # =============================================================================
 FIELDS: dict[str, tuple[str, ...]] = {
     "phase": ("phase",),

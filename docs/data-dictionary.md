@@ -1,9 +1,15 @@
 # Data Dictionary
 
-Fields of the Workload object returned by `GET /api/v1/workloads`, taken from the
-[NVIDIA Run:ai API docs, version 2.25](https://run-ai-docs.nvidia.com/api/2.25/workloads/workloads).
-**No row has been checked against a real response yet.** Once a field has been seen in real data,
-change its Status to `Verified (YYYY-MM-DD)` and correct the type and meaning if needed.
+Fields of the Workload object returned by `GET /api/v1/workloads`; see the
+[NVIDIA Run:ai API docs, version 2.26](https://run-ai-docs.nvidia.com/api/2.26/workloads/workloads).
+Field descriptions were originally based on older documentation and have not all been
+independently rechecked against the 2.26 schema.
+
+On 2026-12-11, paths were checked against a saved response from Run:ai 2.26.50.
+`Verified` means the path occurred in the sample, not that its meaning or every
+possible value was verified. `Not present` only describes this sample; it does
+not mean the field is unavailable. The response was obtained
+with TLS verification disabled, so the server's identity was not verified.
 
 Most fields have no description in the API schema. Meanings marked *(inferred)* are our reading
 of the field name, not documented behavior.
@@ -15,6 +21,8 @@ of the field name, not documented behavior.
 
 Even `yes` fields can identify someone when combined at fine granularity (e.g. one 8-GPU job
 created at 2:14 am in a small department). Public views should aggregate over time and group size.
+Unless a dated approval is noted, public-safe ratings are provisional and require review
+before publication.
 
 ## Workload fields
 
@@ -22,23 +30,23 @@ created at 2:14 am in a small department). Public views should aggregate over ti
 
 | Field | Type | Meaning | Public-safe? | Status | Notes |
 |-------|------|---------|--------------|--------|-------|
-| `phase` | string (enum) | Current lifecycle state. Values: Creating, Initializing, Resuming, Pending, Deleting, Running, Updating, Stopped, Stopping, Degraded, Failed, Completed, Terminating, Unknown | yes | Unverified, from docs | Main source for "running vs. pending" counts |
-| `type` | string | Workload type *(inferred: e.g. workspace, training, inference)* | yes | Unverified, from docs | Allowed values not listed in docs |
-| `submittedBy` | string | User who submitted the workload *(inferred)* | **no** | Unverified, from docs | Likely a username or email. Count unique values only; never display, log, or commit |
-| `workloadRequestedResources.gpu.request` | number (double), nullable | GPUs requested for the workload | yes | Unverified, from docs | Meaning depends on `gpuRequestType`; may be a fraction (e.g. 0.5) |
-| `allocatedResources.gpu` | number (double), nullable | "States the number of GPUs allocated for the created workload." Present "if and only if `gpuRequestType` is portion" | yes | Unverified, from docs | Missing for memory-based GPU requests, so totals may undercount |
+| `phase` | string (enum) | Current lifecycle state. Values: Creating, Initializing, Resuming, Pending, Deleting, Running, Updating, Stopped, Stopping, Degraded, Failed, Completed, Terminating, Unknown | yes | Verified | Main source for "running vs. pending" counts |
+| `type` | string | Workload type *(inferred: e.g. workspace, training, inference)* | yes | Verified | Allowed values not listed in docs |
+| `submittedBy` | string | User who submitted the workload *(inferred)* | **no** | Verified | Likely a username or email. Count unique values only; never display, log, or commit |
+| `workloadRequestedResources.gpu.request` | number (double), nullable | GPUs requested for the workload | yes | Verified | Meaning depends on `gpuRequestType`; may be a fraction (e.g. 0.5). Absent on some stopped workloads in this sample |
+| `allocatedResources.gpu` | number (double), nullable | "States the number of GPUs allocated for the created workload." Present "if and only if `gpuRequestType` is portion" | yes | Verified | Present on running workloads and absent on stopped workloads in this sample; memory-based requests also need investigation |
 
 ### Time
 
 | Field | Type | Meaning | Public-safe? | Status | Notes |
 |-------|------|---------|--------------|--------|-------|
-| `createdAt` | string (date-time) | When the workload was created/submitted *(inferred)* | yes | Unverified, from docs | Use for "workloads per day/week"; round to day or hour publicly |
-| `phaseUpdatedAt` | string (date-time) | Time of the most recent phase change | yes | Unverified, from docs | For a Running workload this may approximate start time, but resets on any phase change |
-| `completedAt` | string (date-time), nullable | When the workload completed *(inferred)* | yes | Unverified, from docs | Null while still active |
-| `updatedAt` | string (date-time) | Last time the record changed *(inferred)* | yes | Unverified, from docs | Probably not useful for display |
-| `deletedAt` | string (date-time), nullable | When the workload was deleted | unsure | Unverified, from docs | Default list returns active workloads only; deleted ones need `?deleted=true` |
-| `totalRunningTimeSeconds` | integer, nullable | "The total cumulative time, in seconds, that the workload has spent in the Running phase since submission." | yes | Unverified, from docs | Best source for duration and GPU-hours (× allocated GPUs) |
-| `totalPendingTimeSeconds` | integer, nullable | "The total cumulative time, in seconds, that the workload has spent in the Pending phase since submission." | yes | Unverified, from docs | Queue wait time; a useful demand signal |
+| `createdAt` | string (date-time) | When the workload was created/submitted *(inferred)* | yes | Verified | Use for "workloads per day/week"; round to day or hour publicly |
+| `phaseUpdatedAt` | string (date-time) | Time of the most recent phase change | yes | Verified | For a Running workload this may approximate start time, but resets on any phase change |
+| `completedAt` | string (date-time), nullable | When the workload completed *(inferred)* | yes | Not present | Not observed in this sample |
+| `updatedAt` | string (date-time) | Last time the record changed *(inferred)* | yes | Verified | Probably not useful for display |
+| `deletedAt` | string (date-time), nullable | When the workload was deleted | unsure | Verified (all null) | Default list returns active workloads only; deleted ones need `?deleted=true` |
+| `totalRunningTimeSeconds` | integer, nullable | "The total cumulative time, in seconds, that the workload has spent in the Running phase since submission." | yes | Verified | Candidate for duration and GPU-hours (× allocated GPUs), subject to GPU unit validation |
+| `totalPendingTimeSeconds` | integer, nullable | "The total cumulative time, in seconds, that the workload has spent in the Pending phase since submission." | yes | Verified | Queue wait time; a useful demand signal |
 
 **Start time:** the docs list no `startedAt`/`runningAt` field. Options:
 - `phaseUpdatedAt` when `phase` is `Running` (approximate).
@@ -49,42 +57,42 @@ created at 2:14 am in a small department). Public views should aggregate over ti
 
 | Field | Type | Meaning | Public-safe? | Status | Notes |
 |-------|------|---------|--------------|--------|-------|
-| `projectName` | string | Run:ai project the workload belongs to | unsure | Unverified, from docs | Projects may be named after people, courses, or unpublished research |
-| `projectId` | string | Project identifier | no | Unverified, from docs | Internal ID; use only for grouping |
-| `departmentName` | string | Run:ai department that owns the project | unsure | Unverified, from docs | Likely fine after approval; small departments may identify people |
-| `departmentId` | string | Department identifier | no | Unverified, from docs | Internal ID |
-| `namespace` | string | Kubernetes namespace | no | Unverified, from docs | Often embeds project or user names |
-| `clusterId` | string (uuid) | "The id of the cluster." | no | Unverified, from docs | Internal ID |
-| `id` | string (uuid) | Workload identifier | no | Unverified, from docs | Use for de-duplication only |
-| `name` | string | User-chosen workload name | no | Unverified, from docs | Free text; may contain names or project details |
+| `projectName` | string | Run:ai project the workload belongs to | yes | Verified | Ryan approved project names as public on 2026-11-12; data within a project is not necessarily public |
+| `projectId` | string | Project identifier | no | Verified | Internal ID; use only for grouping |
+| `departmentName` | string | Run:ai department that owns the project | unsure | Verified | Likely fine after approval; small departments may identify people |
+| `departmentId` | string | Department identifier | no | Verified | Internal ID |
+| `namespace` | string | Kubernetes namespace | no | Verified | Often embeds project or user names |
+| `clusterId` | string (uuid) | "The id of the cluster." | no | Verified | Internal ID |
+| `id` | string (uuid) | Workload identifier | no | Verified | Use for de-duplication only |
+| `name` | string | User-chosen workload name | no | Verified | Free text; may contain names or project details |
 
 ### Workload characteristics
 
 | Field | Type | Meaning | Public-safe? | Status | Notes |
 |-------|------|---------|--------------|--------|-------|
-| `category` | string | Workload category *(inferred: e.g. Build, Train, Deploy)* | yes | Unverified, from docs | Docs description is a placeholder |
-| `images` | array of string | Container image(s) the workload runs | no | Unverified, from docs | May reveal internal registry hostnames. A derived label (e.g. "PyTorch", "Jupyter") could be public |
-| `distributedFramework` | string | Distributed training framework *(inferred: e.g. PyTorch, MPI)* | yes | Unverified, from docs | |
-| `priority` | integer (int32), nullable | Scheduling priority | unsure | Unverified, from docs | Internal policy detail |
-| `preemptible` | boolean, nullable | Whether the scheduler may preempt the workload | unsure | Unverified, from docs | |
-| `requestedNodePools` / `currentNodePools` | array of string | Node pools requested / currently used | unsure | Unverified, from docs | Pool names may reveal hardware layout |
+| `category` | string | Workload category *(inferred: e.g. Build, Train, Deploy)* | yes | Verified | Docs description is a placeholder |
+| `images` | array of string | Container image(s) the workload runs | no | Verified | May reveal internal registry hostnames. A derived label (e.g. "PyTorch", "Jupyter") could be public |
+| `distributedFramework` | string | Distributed training framework *(inferred: e.g. PyTorch, MPI)* | yes | Not present | |
+| `priority` | integer (int32), nullable | Scheduling priority | unsure | Verified | Internal policy detail |
+| `preemptible` | boolean, nullable | Whether the scheduler may preempt the workload | unsure | Verified | |
+| `requestedNodePools` / `currentNodePools` | array of string | Node pools requested / currently used | unsure | Verified / Verified | Pool names may reveal hardware layout |
 
 ### Requested and allocated resources
 
 | Field | Type | Meaning | Public-safe? | Status | Notes |
 |-------|------|---------|--------------|--------|-------|
-| `workloadRequestedResources.gpuRequestType` | string (enum: `portion`, `memory`), nullable | "Sets the unit type for GPU resources requests. Stated in terms of portion or memory." | yes | Unverified, from docs | Determines how to read the GPU request fields |
-| `workloadRequestedResources.gpu.limit` | number (double), nullable | GPU limit for the workload | yes | Unverified, from docs | |
-| `workloadRequestedResources.gpuMemory.request` | string, nullable | GPU memory requested (e.g. `"20Gi"`) *(inferred format)* | yes | Unverified, from docs | Used when `gpuRequestType` is `memory` |
-| `workloadRequestedResources.cpu.request` | number (double), nullable | CPU cores requested | yes | Unverified, from docs | |
-| `workloadRequestedResources.cpuMemory.request` | string, nullable | CPU memory requested *(inferred format: e.g. `"64Gi"`)* | yes | Unverified, from docs | |
-| `podsRequestedResources.gpu.request` | number (double), nullable | GPUs requested, per pod *(inferred)* | yes | Unverified, from docs | Not used by the summarizer. If it's per pod, totals need × pod count |
-| `allocatedResources.gpuMemory` | string, nullable | GPU memory allocated | yes | Unverified, from docs | |
-| `allocatedResources.cpu` | number (double), nullable | "States the amount of CPU cores used by the workload running." | yes | Unverified, from docs | |
-| `allocatedResources.cpuMemory` | string, nullable | CPU memory allocated | yes | Unverified, from docs | |
-| `requestedPods.number` | integer | Number of pods requested | yes | Unverified, from docs | Also has `min`, `max`, `parallelism`, `completions` |
-| `runningPods` | integer (int32) | Pods currently running | yes | Unverified, from docs | |
-| `idleAllocatedGpus` | number, nullable | "sum of idle allocated gpus in the workload" | unsure | Unverified, from docs | Fine aggregated; per-workload values could single out users |
+| `workloadRequestedResources.gpuRequestType` | string (enum: `portion`, `memory`), nullable | "Sets the unit type for GPU resources requests. Stated in terms of portion or memory." | yes | Verified | Determines how to read the GPU request fields |
+| `workloadRequestedResources.gpu.limit` | number (double), nullable | GPU limit for the workload | yes | Verified | |
+| `workloadRequestedResources.gpuMemory.request` | string, nullable | GPU memory requested (e.g. `"20Gi"`) *(inferred format)* | yes | Not present | Used when `gpuRequestType` is `memory` |
+| `workloadRequestedResources.cpu.request` | number (double), nullable | CPU cores requested | yes | Verified | |
+| `workloadRequestedResources.cpuMemory.request` | string, nullable | CPU memory requested *(inferred format: e.g. `"64Gi"`)* | yes | Verified | |
+| `podsRequestedResources.gpu.request` | number (double), nullable | GPUs requested, per pod *(inferred)* | yes | Verified | Not used by the summarizer. If it's per pod, totals need × pod count |
+| `allocatedResources.gpuMemory` | string, nullable | GPU memory allocated | yes | Verified | |
+| `allocatedResources.cpu` | number (double), nullable | "States the amount of CPU cores used by the workload running." | yes | Verified | |
+| `allocatedResources.cpuMemory` | string, nullable | CPU memory allocated | yes | Verified | |
+| `requestedPods.number` | integer | Number of pods requested | yes | Verified | Also has `min`, `max`, `parallelism`, `completions` |
+| `runningPods` | integer (int32) | Pods currently running | yes | Verified | |
+| `idleAllocatedGpus` | number, nullable | "sum of idle allocated gpus in the workload" | unsure | Verified | Fine aggregated; per-workload values could single out users |
 
 ## Allocated vs. utilized GPUs
 
@@ -115,8 +123,10 @@ with infrastructure staff:
 - direct access to the underlying Prometheus/DCGM GPU telemetry, which fits the "GPU telemetry"
   future data source in `architecture.md`
 
-Until one of these is approved, the dashboard should label GPU figures as **allocated**, never as
-"usage" or "utilization."
+Ryan selected Run:ai cluster metrics as the utilization source on November 12, 2026.
+Until utilization data is available and in use, the dashboard should label allocation
+figures as **allocated**, not "usage" or "utilization." Access and refresh limits
+remain to be confirmed in issue #17.
 
 ## Candidate metrics
 

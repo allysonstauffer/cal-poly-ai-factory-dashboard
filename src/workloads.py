@@ -1,16 +1,18 @@
 """Workload retrieval built on RunaiClient.
 
-Pagination follows the NVIDIA Run:ai REST API docs, version 2.25:
-  https://run-ai-docs.nvidia.com/api/2.25/workloads/workloads
-  https://run-ai-docs.nvidia.com/api/2.25/getting-started/using-the-rest-api/pagination
+Pagination uses the NVIDIA Run:ai REST API docs, version 2.26:
+  https://run-ai-docs.nvidia.com/api/2.26/workloads/workloads
+  https://run-ai-docs.nvidia.com/api/2.26/getting-started/using-the-rest-api/pagination
 
   GET /api/v1/workloads?offset=<int>&limit=<1..500, default 50>
   200 response: {"workloads": [...], "next": <int, optional>}
   "If next is not returned (or is empty), you've reached the end of the collection."
 
-The docs do not say whether `next` is an item offset or a page index, so this
-module only treats `next` as a "more pages exist" signal and advances the
-offset itself by the number of items received.
+The docs describe `offset` as an item offset but show `next: 1` as a page
+pointer. Until its meaning is confirmed against a multi-page response, this
+module treats `next` as a "more pages exist" signal and advances `offset`
+by the number of items received. This differs from the docs' instruction to
+use `next` in the next request.
 """
 
 from __future__ import annotations
