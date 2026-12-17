@@ -13,26 +13,39 @@ from workloads import fetch_all_workloads
 
 
 STYLE = """
-  :root { color-scheme: dark; font-family: Arial, sans-serif; color: #173a2e; background: #102d23; }
+  :root {
+    color-scheme: light;
+    font-family: Arial, sans-serif;
+    --poly-green: #154734;
+    --mustang-gold: #BD8B13;
+    --dexter-green: #A4D65E;
+    --poly-canyon: #F2C75C;
+    --stadium-gold: #F8E08E;
+    --mission-beige: #E4E3D3;
+    --coast-sage: #B7CDC2;
+    --seal-gray: #54585A;
+    color: var(--poly-green);
+    background: var(--poly-green);
+  }
   * { box-sizing: border-box; }
   body { margin: 0; }
   .shell { max-width: 1600px; margin: 0 auto; padding: 34px clamp(20px, 3.75vw, 64px) 28px; }
-  header { color: #fff; position: relative; padding: 0 12px; }
-  .brand { color: #b6d960; font-size: 1.2rem; font-weight: 700; margin: 0 0 14px; }
+  header { color: #fff; position: relative; padding: 0 160px 0 12px; }
   h1 { margin: 0; font-size: clamp(2rem, 3.2vw, 2.8rem); line-height: 1.1; }
-  .subtitle { color: #e4eee6; font-size: 1.35rem; margin: 14px 0 0; }
-  .refresh { position: absolute; right: 12px; top: 0; color: #102d23; background: #f2d785; padding: 10px 18px; font-weight: 700; text-decoration: none; }
-  .refresh:hover, .refresh:focus-visible { background: #ffe9a7; text-decoration: underline; }
-  .notice { color: #e4eee6; font-size: .9rem; line-height: 1.4; margin: 18px 12px 14px; }
-  .notice.error { color: #173a2e; background: #f2d785; padding: 12px 16px; }
+  .subtitle { color: var(--mission-beige); font-size: 1.35rem; margin: 14px 0 0; }
+  .refresh { position: absolute; right: 12px; top: 0; color: var(--poly-green); background: var(--stadium-gold); padding: 10px 18px; font-weight: 700; text-decoration: none; }
+  .refresh:hover, .refresh:focus-visible { background: var(--poly-canyon); text-decoration: underline; }
+  .refresh:focus-visible { outline: 3px solid var(--dexter-green); outline-offset: 3px; }
+  .notice { color: var(--mission-beige); font-size: .9rem; line-height: 1.4; margin: 18px 12px 14px; }
+  .notice.error { color: var(--poly-green); background: var(--stadium-gold); padding: 12px 16px; }
   .metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 17px; }
-  .card, .panel { background: #f5f6f1; }
-  .card { min-height: 158px; padding: 24px 30px 20px; }
+  .card { background: #fff; border-top: 5px solid var(--mustang-gold); min-height: 158px; padding: 24px 30px 20px; }
+  .panel { background: var(--mission-beige); }
   .card h2, .panel h2 { font-size: 1rem; text-transform: uppercase; margin: 0; }
-  .card h2 { color: #557368; }
+  .card h2 { color: var(--seal-gray); }
   .number { font-size: 3rem; font-weight: 700; line-height: 1; margin: 16px 0; }
   .unavailable { font-size: clamp(1.45rem, 2.1vw, 1.85rem); line-height: 1.3; }
-  .muted { color: #587268; margin: 0; line-height: 1.4; }
+  .muted { color: var(--seal-gray); margin: 0; line-height: 1.4; }
   .panels { display: grid; grid-template-columns: 1.58fr 1fr; gap: 20px; margin-top: 20px; }
   .panel { min-width: 0; min-height: 290px; padding: 28px 36px; }
   .panel h2 { font-size: 1.25rem; }
@@ -40,13 +53,13 @@ STYLE = """
   .types { margin: 16px 0 0; padding: 0; list-style: none; }
   .types li { display: grid; grid-template-columns: minmax(110px, 150px) minmax(0, 1fr) 40px; align-items: center; gap: 18px; margin: 0 0 18px; }
   .type-name, .type-count { font-size: 1.2rem; font-weight: 700; }
-  .bar-track { height: 18px; background: #e2e8da; }
-  .bar { height: 100%; background: #91bc49; }
-  .enables { background: #e6efd5; display: flex; flex-direction: column; }
+  .bar-track { height: 18px; background: var(--coast-sage); }
+  .bar { height: 100%; background: var(--poly-green); }
+  .enables { background: var(--coast-sage); display: flex; flex-direction: column; }
   .enables h3 { font-size: 1.8rem; margin: 30px 0 20px; }
   .enables p { font-size: 1.3rem; line-height: 1.3; max-width: 420px; margin: 0; }
-  .keywords { color: #547f2a; font-size: 1rem; font-weight: 700; margin-top: auto; padding-top: 32px; word-spacing: 18px; }
-  .footer { margin: 20px 12px 0; color: #e4eee6; font-size: .9rem; line-height: 1.5; }
+  .keywords { color: var(--poly-green); font-size: 1rem; font-weight: 700; margin-top: auto; padding-top: 32px; word-spacing: 18px; }
+  .footer { margin: 20px 12px 0; color: var(--mission-beige); font-size: .9rem; line-height: 1.5; }
   @media (max-width: 900px) { .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   @media (max-width: 650px) {
     .shell { padding: 24px 20px; }
@@ -134,8 +147,7 @@ def _page(summary: dict | None, notice: str) -> str:
 <body>
   <div class="shell">
     <header>
-      <p class="brand">CAL POLY&nbsp; / &nbsp;AI FACTORY</p>
-      <h1>The AI Factory at a glance</h1>
+      <h1>The Cal Poly AI Factory at a glance</h1>
       <p class="subtitle">Powering hands-on learning and AI research.</p>
       <a class="refresh" href="/">Reload data</a>
     </header>

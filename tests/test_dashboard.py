@@ -30,6 +30,8 @@ def test_dashboard_shows_aggregate_activity_without_identifiers(monkeypatch):
     status, page = dashboard.render_dashboard()
 
     assert status == 200
+    assert "<h1>The Cal Poly AI Factory at a glance</h1>" in page
+    assert 'class="brand"' not in page
     assert "<h2>Running</h2>" in page and '<p class="number">3</p>' in page
     assert "<h2>Waiting</h2>" in page and '<p class="number">2</p>' in page
     assert "Pending status" in page
