@@ -37,6 +37,31 @@ SAMPLES_DIR = Path(__file__).resolve().parent.parent / "samples"
 MISSING = "(missing)"
 _ABSENT = object()
 
+KNOWN_PHASES = {
+    phase.casefold(): phase
+    for phase in (
+        "Creating",
+        "Initializing",
+        "Resuming",
+        "Pending",
+        "Deleting",
+        "Running",
+        "Updating",
+        "Stopped",
+        "Stopping",
+        "Degraded",
+        "Failed",
+        "Completed",
+        "Terminating",
+        "Unknown",
+    )
+}
+KNOWN_WORKLOAD_TYPES = {
+    "workspace": "Workspace",
+    "training": "Training",
+    "inference": "Inference",
+}
+
 
 def lookup(workload: Any, field: str) -> Any:
     """Return the first candidate path for `field` present on `workload`, else _ABSENT."""
@@ -51,6 +76,102 @@ def lookup(workload: Any, field: str) -> Any:
         if value is not _ABSENT:
             return value
     return _ABSENT
+
+
+def summarize_current_activity(workloads: list[dict]) -> dict:
+    """Count running and pending workloads without retaining workload identifiers."""
+    running = 0
+    waiting = 0
+    running_by_type: Counter = Counter()
+    other_statuses: Counter = Counter()
+    missing_statuses = 0
+    unknown_statuses = 0
+
+    for workload in workloads:
+        phase = lookup(workload, "phase")
+        if phase is _ABSENT or phase is None or (isinstance(phase, str) and not phase.strip()):
+            missing_statuses += 1
+            continue
+        if not isinstance(phase, str):
+            unknown_statuses += 1
+            continue
+
+        normalized_phase = phase.strip().casefold()
+        if normalized_phase == "running":
+            running += 1
+            workload_type = lookup(workload, "type")
+            if workload_type is _ABSENT or workload_type is None or (
+                isinstance(workload_type, str) and not workload_type.strip()
+            ):
+                running_by_type[MISSING] += 1
+            elif not isinstance(workload_type, str):
+                running_by_type["(unknown)"] += 1
+            else:
+                running_by_type[
+                    KNOWN_WORKLOAD_TYPES.get(workload_type.strip().casefold(), "(unknown)")
+                ] += 1
+        elif normalized_phase == "pending":
+            waiting += 1
+        elif normalized_phase in KNOWN_PHASES:
+            other_statuses[KNOWN_PHASES[normalized_phase]] += 1
+        else:
+            unknown_statuses += 1
+
+    return {
+        "running": running,
+        "waiting": waiting,
+        "running_by_type": running_by_type,
+        "other_statuses": other_statuses,
+        "missing_statuses": missing_statuses,
+        "unknown_statuses": unknown_statuses,
+    }
+
+
+def format_activity_summary(
+    summary: dict, *, pages_fetched: int, truncated: bool
+) -> str:
+    if truncated:
+        coverage = (
+            f"INCOMPLETE: reached --max-pages after {pages_fetched} page(s); "
+            "counts below cover fetched records only."
+        )
+    else:
+        coverage = (
+            f"All returned API pages fetched ({pages_fetched} page(s)); "
+            "API visibility/scope is not independently verified."
+        )
+
+    lines = ["Current workload activity:", f"Coverage: {coverage}"]
+    lines.append(f"Running workloads: {summary['running']}")
+    lines.append(f"Waiting workloads (Pending): {summary['waiting']}")
+    lines.append("Running workloads by type:")
+    if summary["running_by_type"]:
+        type_order = ("Workspace", "Training", "Inference", MISSING, "(unknown)")
+        ordered_types = sorted(
+            summary["running_by_type"],
+            key=lambda value: (
+                type_order.index(value) if value in type_order else len(type_order),
+                value,
+            ),
+        )
+        lines.extend(
+            f"  {workload_type}: {summary['running_by_type'][workload_type]}"
+            for workload_type in ordered_types
+        )
+    else:
+        lines.append("  (none)")
+
+    lines.append("Other known statuses (not counted as waiting):")
+    if summary["other_statuses"]:
+        lines.extend(
+            f"  {phase}: {count}"
+            for phase, count in sorted(summary["other_statuses"].items())
+        )
+    else:
+        lines.append("  (none)")
+    lines.append(f"Unknown statuses: {summary['unknown_statuses']}")
+    lines.append(f"Missing statuses: {summary['missing_statuses']}")
+    return "\n".join(lines)
 
 
 def _as_number(value: Any) -> float | None:

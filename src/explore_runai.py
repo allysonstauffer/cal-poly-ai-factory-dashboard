@@ -1,8 +1,8 @@
-"""Exploration script: authenticate with Run:ai and summarize all workloads.
+"""Fetch current Run:ai activity and print aggregated counts.
 
 Usage (from the repo root, with .venv active and .env filled in):
-    python src/explore_runai.py            # print a field/summary overview
-    python src/explore_runai.py --save     # also save raw JSON to samples/ (git-ignored)
+    python src/explore_runai.py        # print current activity summary
+    python src/explore_runai.py --save # also save raw JSON to samples/ (git-ignored)
 """
 
 from __future__ import annotations
@@ -10,37 +10,25 @@ from __future__ import annotations
 import argparse
 import json
 import sys
-from collections import Counter
 from datetime import datetime
 from pathlib import Path
 
 from runai_client import RunaiClient, RunaiConfig, RunaiError
+from summarize_workloads import format_activity_summary, summarize_current_activity
 from workloads import DEFAULT_MAX_PAGES, DEFAULT_PAGE_SIZE, WorkloadsResult, fetch_all_workloads
 
 SAMPLES_DIR = Path(__file__).resolve().parent.parent / "samples"
 
 
 def summarize(result: WorkloadsResult) -> None:
-    workloads = result.workloads
+    summary = summarize_current_activity(result.workloads)
     print(
-        f"Total workloads across all pages: {len(workloads)} "
-        f"({result.pages_fetched} page(s) fetched)"
+        format_activity_summary(
+            summary,
+            pages_fetched=result.pages_fetched,
+            truncated=result.truncated,
+        )
     )
-    if result.truncated:
-        print("WARNING: stopped at --max-pages; more workloads exist than shown.")
-    if not workloads:
-        return
-
-    fields = Counter(key for w in workloads for key in w)
-    print("\nTop-level fields (count of workloads containing each):")
-    for key, count in sorted(fields.items()):
-        print(f"  {key}: {count}")
-
-    for field in ("phase", "type"):
-        values = Counter(str(w.get(field)) for w in workloads)
-        print(f"\nBy {field}:")
-        for value, count in values.most_common():
-            print(f"  {value}: {count}")
 
 
 def main() -> None:
@@ -69,7 +57,7 @@ def main() -> None:
             "workloads": result.workloads,
         }
         out.write_text(json.dumps(payload, indent=2))
-        print(f"\nSaved raw response to {out} (git-ignored; do not share).")
+        print(f"\nSaved raw response to samples/{out.name} (git-ignored; keep private).")
 
 
 if __name__ == "__main__":

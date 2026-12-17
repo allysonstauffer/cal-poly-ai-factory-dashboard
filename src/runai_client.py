@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import os
 import re
+import warnings
 from dataclasses import dataclass
 from typing import Iterable
 from urllib.parse import urlparse
@@ -47,14 +48,19 @@ class RunaiConfig:
     base_url: str
     client_id: str
     client_secret: str
-    verify_tls: bool = True
     ca_bundle: str | None = None
+    verify_tls: bool = True
+    environment: str = "production"
 
     def __post_init__(self) -> None:
+        if not self.verify_tls and self.environment.strip().lower() != "development":
+            raise RuntimeError(
+                "RUNAI_VERIFY_TLS=false is allowed only when RUNAI_ENV=development."
+            )
         if self.ca_bundle and not self.verify_tls:
             raise RuntimeError(
-                "Conflicting TLS settings: RUNAI_CA_BUNDLE is set but RUNAI_VERIFY_TLS=false. "
-                "Remove RUNAI_VERIFY_TLS=false to verify against the CA bundle."
+                "Conflicting TLS settings: RUNAI_CA_BUNDLE is set but "
+                "RUNAI_VERIFY_TLS=false. Remove the opt-out to verify against the CA bundle."
             )
 
     @classmethod
@@ -70,6 +76,9 @@ class RunaiConfig:
                 f"Missing environment variables: {', '.join(missing)}. "
                 "Copy .env.example to .env and fill in your values."
             )
+        tls_setting = os.getenv("RUNAI_VERIFY_TLS", "true").strip().lower()
+        if tls_setting not in ("true", "1", "yes", "false", "0", "no"):
+            raise RuntimeError("RUNAI_VERIFY_TLS must be true or false.")
         ca_bundle = os.getenv("RUNAI_CA_BUNDLE", "").strip() or None
         if ca_bundle:
             ca_bundle = os.path.expanduser(ca_bundle)
@@ -79,9 +88,9 @@ class RunaiConfig:
             base_url=os.environ["RUNAI_BASE_URL"].rstrip("/"),
             client_id=os.environ["RUNAI_CLIENT_ID"],
             client_secret=os.environ["RUNAI_CLIENT_SECRET"],
-            verify_tls=os.getenv("RUNAI_VERIFY_TLS", "true").strip().lower()
-            not in ("false", "0", "no"),
             ca_bundle=ca_bundle,
+            verify_tls=tls_setting not in ("false", "0", "no"),
+            environment=os.getenv("RUNAI_ENV", "production").strip().lower(),
         )
 
 
@@ -97,8 +106,14 @@ class RunaiClient:
         self.config = config
         self.timeout = timeout
         self.session = requests.Session()
-        # Verify against the configured CA bundle if set; otherwise use certifi (verify_tls).
-        self.session.verify = config.ca_bundle or config.verify_tls
+        if not config.verify_tls:
+            warnings.warn(
+                "TLS certificate verification is disabled. Use this only temporarily "
+                "in local development; the server's identity will not be verified.",
+                RuntimeWarning,
+                stacklevel=2,
+            )
+        self.session.verify = config.ca_bundle if config.ca_bundle else config.verify_tls
         self._token: str | None = None
         parsed = urlparse(config.base_url)
         self._hosts = tuple(h for h in (parsed.netloc, parsed.hostname) if h)

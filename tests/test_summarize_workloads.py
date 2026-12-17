@@ -44,6 +44,56 @@ def test_counts_match_fixture(capsys):
     assert "Unique submitters: 7" in out
 
 
+def test_current_activity_summary_counts_only_running_and_pending():
+    summary = sw.summarize_current_activity(WORKLOADS)
+
+    assert summary["running"] == 3
+    assert summary["waiting"] == 2
+    assert summary["running_by_type"] == {
+        "Training": 1,
+        "Workspace": 1,
+        "Inference": 1,
+    }
+    assert summary["other_statuses"] == {"Completed": 1, "Failed": 1}
+
+
+def test_current_activity_summary_handles_missing_and_unknown_values():
+    workloads = [
+        {"phase": "Running", "type": "Workspace"},
+        {"phase": "Running"},
+        {"phase": "Running", "type": "future-type"},
+        {"phase": "Pending"},
+        {"phase": "Creating"},
+        {"phase": "FuturePhase"},
+        {"phase": None},
+    ]
+
+    summary = sw.summarize_current_activity(workloads)
+
+    assert summary["running"] == 3
+    assert summary["waiting"] == 1
+    assert summary["running_by_type"] == {
+        "Workspace": 1,
+        sw.MISSING: 1,
+        "(unknown)": 1,
+    }
+    assert summary["other_statuses"] == {"Creating": 1}
+    assert summary["unknown_statuses"] == 1
+    assert summary["missing_statuses"] == 1
+
+
+def test_activity_output_states_incomplete_coverage_and_avoids_identifiers():
+    summary = sw.summarize_current_activity(WORKLOADS)
+    out = sw.format_activity_summary(summary, pages_fetched=2, truncated=True)
+    lowered = out.lower()
+
+    assert "incomplete" in lowered
+    assert "fetched records only" in lowered
+    assert "fake-" not in lowered
+    assert "@" not in out
+    assert "00000000-" not in out
+
+
 def test_gpu_fields(capsys):
     _, out, _ = run(capsys, [str(FIXTURE)])
     # Fixture has allocatedResources.gpu (Running: 4 + 1 + 1 = 6) but no requested-GPU field.

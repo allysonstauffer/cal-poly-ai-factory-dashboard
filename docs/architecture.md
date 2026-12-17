@@ -12,7 +12,7 @@ src/runai_client.py      login, GET requests, safe error messages
         |
 src/workloads.py         fetch_all_workloads(): paginated /api/v1/workloads
         |
-src/explore_runai.py     prints a field overview; --save writes samples/*.json
+src/explore_runai.py     prints aggregated current activity; --save writes samples/*.json
         |
         v
 samples/*.json           raw responses, local only (git-ignored)
@@ -27,7 +27,7 @@ Dashboard / public display (TBD)
 
 ### `src/runai_client.py`
 
-- **`RunaiConfig.from_env()`:** reads `RUNAI_BASE_URL`, `RUNAI_CLIENT_ID`, `RUNAI_CLIENT_SECRET`, `RUNAI_VERIFY_TLS`, and `RUNAI_CA_BUNDLE` from `.env`. Fails early if the CA bundle file is missing, or if it's set while `RUNAI_VERIFY_TLS=false`.
+- **`RunaiConfig.from_env()`:** reads `RUNAI_BASE_URL`, `RUNAI_CLIENT_ID`, `RUNAI_CLIENT_SECRET`, `RUNAI_ENV`, `RUNAI_VERIFY_TLS`, and optional `RUNAI_CA_BUNDLE` from `.env`. TLS verification defaults to enabled. The explicit `RUNAI_VERIFY_TLS=false` opt-out is allowed only with `RUNAI_ENV=development`; the client warns that the server identity is not verified. This is a temporary local-development measure, not a risk-free setting; re-enable verification after Ryan confirms the certificate is fixed. A configured CA bundle must exist and cannot be combined with the opt-out.
 - **Authentication:** the [Run:ai 2.26 docs](https://run-ai-docs.nvidia.com/api/2.26/getting-started/how-to-authenticate-to-the-api) describe `POST /api/v1/token` with client credentials and a bearer token. This worked in the saved-response test, but TLS verification was disabled; verified access remains outstanding.
 - **`RunaiClient`:**
   - Only sends GET requests, plus `POST /api/v1/token`; anything else is refused.
@@ -44,7 +44,9 @@ Dashboard / public display (TBD)
 
 ### `src/explore_runai.py`
 
-Command-line exploration tool. Options:
+Command-line API activity summary. Prints running and pending counts, running counts by supported workload type, and explicit missing/unknown status counts. It states whether pagination stopped at `--max-pages`; counts from a truncated fetch are marked incomplete. Complete pagination only describes pages returned by the API, not account visibility.
+
+Options:
 
 - `--page-size`: workloads per request (default 100)
 - `--max-pages`: request limit (default 100)
@@ -52,16 +54,33 @@ Command-line exploration tool. Options:
 
 ### `src/summarize_workloads.py`
 
-Reads a workloads JSON file: the file named on the command line, or the newest one in `samples/`. Prints counts only, never names.
+Reads a workloads JSON file: the file named on the command line, or the newest one in `samples/`. Prints aggregate exploratory counts, never names. The live current-activity summary is printed by `explore_runai.py`.
 
 - **Field mapping:** field paths are defined once in `FIELDS` at the top of the file. All were present in at least one saved Run:ai 2.26.50 response; GPU fields were absent from some records.
 - **Missing data:** missing fields are reported as "(missing)" or "field not found" instead of crashing.
+
+### Current activity summary
+
+The public-prototype activity summary uses `phase` and `type` from returned
+workload records. `Running` is counted as running and `Pending` as waiting;
+other documented lifecycle phases are reported separately, while missing and
+unrecognized phases are counted explicitly. Running type counts normalize the
+observed `Workspace` and `Training` values and the fixture's `Inference`
+value; missing and unrecognized types are grouped rather than printed raw.
+No workload names, IDs, usernames, or other per-record details are included.
+
+The saved response has `Running` and `Stopped` phases and `Workspace` and
+`Training` types; the sanitized fixture also covers `Pending`, `Completed`,
+`Failed`, and `Inference`. The API's complete set of workload type values is
+not documented in the checked material. Pagination completeness is reported,
+but API permissions/scope and whether the returned set is a complete picture
+of current cluster activity still need live validation.
 
 ## Data sources
 
 | Source | Status | Access |
 |--------|--------|--------|
-| NVIDIA Run:ai | Exploring (blocked on TLS CA) | REST API, `/api/v1/token` then `/api/v1/workloads` |
+| NVIDIA Run:ai | Exploring (temporary TLS opt-out in local development; verified access pending) | REST API, `/api/v1/token` then `/api/v1/workloads` |
 | Run:ai cluster metrics | Approved for GPU utilization; access and limits unverified | Cluster metrics API; investigate in issue #17 |
 | Run:ai workload metrics | Possible per-workload detail | `/api/v1/workloads/{id}/metrics` (one request per workload) |
 | GPU telemetry (Prometheus/DCGM) | Future; not needed for current utilization reporting | TBD |

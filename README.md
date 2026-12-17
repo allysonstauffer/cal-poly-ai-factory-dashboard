@@ -81,11 +81,12 @@ Create a local `.env` file. Never commit it.
 RUNAI_BASE_URL=https://<your-runai-instance>
 RUNAI_CLIENT_ID=<your-client-id>
 RUNAI_CLIENT_SECRET=<your-client-secret>
+RUNAI_ENV=development
 RUNAI_VERIFY_TLS=true
 RUNAI_CA_BUNDLE=C:/path/outside/repo/calpoly-ai-cluster-ca.pem   # optional, Cal Poly-issued CA
 ```
 
-`RUNAI_VERIFY_TLS` should remain `true` once the Run:ai certificate is trusted. Do not put real credentials, bearer tokens, internal IP addresses, or sensitive screenshots in this repository.
+TLS certificate verification is enabled by default. If the certificate is issued by a CA not trusted by your Python environment, set `RUNAI_CA_BUNDLE` to the CA certificate in PEM format. Ryan approved a temporary local-development opt-out while the certificate issue is being resolved: only in your local `.env`, set `RUNAI_ENV=development` and `RUNAI_VERIFY_TLS=false`; leave `RUNAI_CA_BUNDLE` empty while doing so. The client emits a warning because disabling verification means the server's identity is not checked and the connection may be vulnerable to interception. Do not use this setting outside local development. Re-enable verification (`RUNAI_VERIFY_TLS=true`, or remove the opt-out) after Ryan confirms the certificate is fixed. Never commit `.env`, credentials, bearer tokens, internal addresses, or sensitive screenshots.
 
 ### Install
 
@@ -107,7 +108,7 @@ Run from the repository root.
 python src/explore_runai.py [--page-size N] [--max-pages N] [--save]
 ```
 
-Logs in, fetches every page of `/api/v1/workloads`, and prints the total, the number of pages fetched, the field names present, and counts by phase and type.
+Logs in, fetches `/api/v1/workloads`, and prints aggregated running and pending counts, running counts by known workload type, missing/unknown status counts, and whether API pagination was incomplete. It does not print workload or user identifiers. Complete pagination means every page returned by the endpoint was fetched; it does not independently verify which workloads the account can see.
 
 - `--page-size`: workloads per request, 1-500 (default 100)
 - `--max-pages`: safety limit on the number of requests (default 100). The script warns if it stops early

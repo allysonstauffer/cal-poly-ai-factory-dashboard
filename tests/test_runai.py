@@ -11,8 +11,9 @@ import pytest
 import requests
 from requests.adapters import BaseAdapter
 
+from explore_runai import summarize as summarize_activity
 from runai_client import RunaiClient, RunaiConfig, RunaiError, scrub_hosts
-from workloads import fetch_all_workloads
+from workloads import WorkloadsResult, fetch_all_workloads
 
 FIXTURE = Path(__file__).parent / "fixtures" / "workloads_fake.json"
 FAKE_HOST = "runai.fake-cluster.example.invalid"
@@ -103,6 +104,62 @@ def test_fixture_is_fake_and_sized():
         assert w["submittedBy"].endswith("@example.invalid")
 
 
+def test_client_verifies_tls_by_default():
+    client, _ = make_client(lambda r: make_response(r, 200))
+    assert client.session.verify is True
+
+
+def test_from_env_rejects_disabled_tls_verification_outside_development(monkeypatch):
+    monkeypatch.setenv("RUNAI_ENV", "production")
+    monkeypatch.setenv("RUNAI_VERIFY_TLS", "false")
+
+    with pytest.raises(RuntimeError, match="only when RUNAI_ENV=development"):
+        RunaiConfig.from_env()
+
+
+def test_local_development_can_explicitly_disable_tls_verification(monkeypatch):
+    monkeypatch.setenv("RUNAI_BASE_URL", FAKE_BASE_URL)
+    monkeypatch.setenv("RUNAI_CLIENT_ID", "fake-id")
+    monkeypatch.setenv("RUNAI_CLIENT_SECRET", "fake-secret")
+    monkeypatch.setenv("RUNAI_CA_BUNDLE", "")
+    monkeypatch.setenv("RUNAI_ENV", "development")
+    monkeypatch.setenv("RUNAI_VERIFY_TLS", "false")
+    config = RunaiConfig.from_env()
+
+    with pytest.warns(RuntimeWarning, match="server's identity will not be verified"):
+        client = RunaiClient(config)
+
+    assert client.session.verify is False
+
+
+def test_ca_bundle_is_used_for_tls_verification(tmp_path):
+    bundle = tmp_path / "ca.pem"
+    bundle.write_text("test CA")
+    config = RunaiConfig(
+        base_url=FAKE_BASE_URL,
+        client_id="fake-id",
+        client_secret="fake-secret",
+        ca_bundle=str(bundle),
+    )
+    client = RunaiClient(config)
+    assert client.session.verify == str(bundle)
+
+
+def test_tls_opt_out_conflicts_with_ca_bundle(tmp_path):
+    bundle = tmp_path / "ca.pem"
+    bundle.write_text("test CA")
+
+    with pytest.raises(RuntimeError, match="RUNAI_CA_BUNDLE is set"):
+        RunaiConfig(
+            base_url=FAKE_BASE_URL,
+            client_id="fake-id",
+            client_secret="fake-secret",
+            ca_bundle=str(bundle),
+            verify_tls=False,
+            environment="development",
+        )
+
+
 def test_fetch_all_collects_every_page():
     workloads = load_fake_workloads()  # 7 records
     server = FakeRunai(workloads)
@@ -139,6 +196,23 @@ def test_max_pages_safety_limit_truncates():
     assert result.pages_fetched == 2
     assert result.truncated is True
     assert len(adapter.calls("GET", "/api/v1/workloads")) == 2
+
+
+def test_explorer_activity_output_marks_truncated_results(capsys):
+    summarize_activity(
+        WorkloadsResult(
+            workloads=load_fake_workloads(),
+            pages_fetched=2,
+            truncated=True,
+        )
+    )
+    out = capsys.readouterr().out
+
+    assert "Running workloads: 3" in out
+    assert "Waiting workloads (Pending): 2" in out
+    assert "INCOMPLETE" in out
+    assert "fake-" not in out
+    assert "@" not in out
 
 
 def test_empty_page_with_next_stops():
