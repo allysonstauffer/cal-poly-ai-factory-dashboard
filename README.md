@@ -1,6 +1,8 @@
 # Cal Poly AI Factory Dashboard
 
-An internal data-visualization project for Cal Poly's AI Factory. The dashboard will translate AI Factory workload activity into clear, useful information for students, faculty, visitors, and Noyce School leadership.
+A data-visualization project for Cal Poly's AI Factory. Its local dashboard
+prototype translates Run:ai workload activity into aggregate information for
+students, faculty, visitors, and Noyce School leadership.
 
 ## Project goals
 
@@ -26,7 +28,7 @@ For Noyce School leadership and technical infrastructure staff. It may support c
 
 ## Initial scope
 
-Version 0 will explore NVIDIA Run:ai's read-only REST API and validate a simple pipeline:
+The initial version uses NVIDIA Run:ai's read-only REST API and a simple pipeline:
 
 1. Authenticate with a personal Run:ai access key.
 2. Retrieve approved workload or summary data.
@@ -49,20 +51,24 @@ Run:ai control plane
         |
         | Read-only REST API
         v
-Python data-access layer
+Python client and workload retrieval
         |
-        | Validated, aggregated metrics
+        | Aggregate activity summary
         v
-Dashboard / public display
+Local dashboard prototype
 ```
 
-Additional data sources, such as VAST storage, GPU metrics, and power-distribution units, can be added after the Run:ai data flow is understood.
+The client authenticates and retrieves workload pages, and the summary counts
+running and Pending workloads and groups running workloads by type. The local
+dashboard renders those aggregates without displaying individual records.
+Additional data sources, such as VAST storage, GPU metrics, and power-distribution
+units, may be added after the Run:ai data flow is understood.
 
 ## Tech stack
 
 - Python for API access, data transformation, and analysis
 - NVIDIA Run:ai REST API for initial workload data
-- Grafana or a custom web dashboard for visualization, to be decided after data exploration
+- Python's standard-library HTTP server for the local dashboard prototype
 - GitHub for source control, documentation, and project history
 
 ## Local setup
@@ -110,9 +116,20 @@ Run from the repository root.
 
 Open `http://127.0.0.1:8000/` on the same computer. The dashboard fetches
 aggregate activity when the page loads; use **Reload data** to fetch again.
-It shows running workloads, Pending workloads, and running workload types.
-People over the last 24 hours and GPU capacity reserved are unavailable for
-now. An API error or incomplete pagination makes activity counts unavailable.
+There is no automatic refresh. The Cal Poly-inspired page shows:
+
+- **Running:** workloads currently in the `Running` phase.
+- **Waiting:** workloads currently in the `Pending` phase.
+- **What's happening:** counts of running workloads by type.
+- **People:** unavailable until the data needed for a unique-person count over
+  the last 24 hours is validated.
+- **GPU capacity reserved:** unavailable until allocated and total capacity can
+  be compared accurately across GPU configurations.
+
+An API error or incomplete pagination makes activity counts unavailable.
+Even when all returned pages are fetched, the API account's visibility and
+scope are not independently verified. GPU utilization, which measures how
+busy hardware is rather than how much capacity is reserved, is not displayed.
 The prototype listens only on localhost and is not a production deployment.
 Stop it with Ctrl+C in the terminal. If port 8000 is in use, pass `--port`
 with another local port.
@@ -154,4 +171,8 @@ The tests use only fake data (`tests/fixtures/workloads_fake.json`) and a fake H
 
 ## Status
 
-Early exploration. The immediate objective is to authenticate successfully with the Run:ai API and retrieve one approved, read-only data response.
+The local dashboard connects to Run:ai and displays aggregate activity. A manual
+workspace start-and-stop test showed the running count change from 1 to 2 and
+back to 1. Next steps include validating historical data for the people count,
+validating a comparable GPU capacity measure, and deciding what information is
+appropriate for a public display.
