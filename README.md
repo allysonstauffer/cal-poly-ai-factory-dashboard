@@ -102,6 +102,21 @@ pip install -r requirements-dev.txt
 
 Run from the repository root.
 
+### Local dashboard prototype
+
+```text
+.venv\Scripts\python.exe src\dashboard.py
+```
+
+Open `http://127.0.0.1:8000/` on the same computer. The dashboard fetches
+aggregate activity when the page loads; use **Reload data** to fetch again.
+It shows running workloads, Pending workloads, and running workload types.
+People over the last 24 hours and GPU capacity reserved are unavailable for
+now. An API error or incomplete pagination makes activity counts unavailable.
+The prototype listens only on localhost and is not a production deployment.
+Stop it with Ctrl+C in the terminal. If port 8000 is in use, pass `--port`
+with another local port.
+
 ### Fetch workloads
 
 ```text

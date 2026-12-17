@@ -132,7 +132,7 @@ def format_activity_summary(
 ) -> str:
     if truncated:
         coverage = (
-            f"INCOMPLETE: reached --max-pages after {pages_fetched} page(s); "
+            f"INCOMPLETE: the final page was not established after {pages_fetched} page(s); "
             "counts below cover fetched records only."
         )
     else:

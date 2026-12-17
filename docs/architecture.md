@@ -36,15 +36,18 @@ Dashboard / public display (TBD)
 
 ### `src/workloads.py`
 
-- **`fetch_all_workloads(client, page_size=100, max_pages=100)`** returns a `WorkloadsResult`: the workloads, the number of pages fetched, and whether it stopped early.
+- **`fetch_all_workloads(client, page_size=100, max_pages=100)`** returns a `WorkloadsResult`: the workloads, the number of pages fetched, and whether the final page could not be established.
 - **Pagination:** uses `offset` and `limit` (1-500), sorted by `createdAt` ascending, and stops when `next` is absent or a page comes back empty.
   - The [Run:ai 2.26 docs](https://run-ai-docs.nvidia.com/api/2.26/getting-started/using-the-rest-api/pagination) say to use `next` as the next pointer, but describe `offset` as an item offset and show `next: 1`. Until a multi-page response confirms its meaning, the code uses `next` only as a "more pages" signal and advances `offset` by the number of records received.
   - Workloads are de-duplicated by `id` in case items shift between pages.
 - **Safety limit:** `max_pages` caps the number of requests.
+- An empty page with a `next` pointer also marks the result incomplete.
+- A missing or malformed workloads list raises `RunaiError` rather than
+  presenting an invalid response as zero workloads.
 
 ### `src/explore_runai.py`
 
-Command-line API activity summary. Prints running and pending counts, running counts by supported workload type, and explicit missing/unknown status counts. It states whether pagination stopped at `--max-pages`; counts from a truncated fetch are marked incomplete. Complete pagination only describes pages returned by the API, not account visibility.
+Command-line API activity summary. Prints running and pending counts, running counts by supported workload type, and explicit missing/unknown status counts. Counts from a truncated fetch are marked incomplete. Complete pagination only describes pages returned by the API, not account visibility.
 
 Options:
 

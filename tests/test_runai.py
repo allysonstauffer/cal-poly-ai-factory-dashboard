@@ -225,6 +225,19 @@ def test_empty_page_with_next_stops():
     result = fetch_all_workloads(client, page_size=10)
     assert result.workloads == []
     assert result.pages_fetched == 1
+    assert result.truncated is True
+
+
+@pytest.mark.parametrize("body", [{}, {"workloads": None}, {"workloads": ["invalid"]}])
+def test_invalid_workload_page_is_not_reported_as_empty(body):
+    def handler(request):
+        if request.method == "POST":
+            return make_response(request, 200, {"accessToken": "fake-token"})
+        return make_response(request, 200, body)
+
+    client, _ = make_client(handler)
+    with pytest.raises(RunaiError, match="workloads response"):
+        fetch_all_workloads(client)
 
 
 def test_duplicate_ids_across_pages_are_dropped():

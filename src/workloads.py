@@ -19,7 +19,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from runai_client import RunaiClient
+from runai_client import RunaiClient, RunaiError
 
 WORKLOADS_PATH = "/api/v1/workloads"
 MAX_PAGE_SIZE = 500  # documented upper bound for `limit`
@@ -31,7 +31,7 @@ DEFAULT_MAX_PAGES = 100
 class WorkloadsResult:
     workloads: list[dict] = field(default_factory=list)
     pages_fetched: int = 0
-    truncated: bool = False  # True if max_pages was hit before the last page
+    truncated: bool = False  # True if the final page could not be established
 
 
 def fetch_all_workloads(
@@ -59,7 +59,11 @@ def fetch_all_workloads(
             # Stable ordering so items don't shift between pages as workloads change.
             params={"offset": offset, "limit": page_size, "sortBy": "createdAt", "sortOrder": "asc"},
         )
-        page = data.get("workloads") or []
+        if not isinstance(data, dict) or not isinstance(data.get("workloads"), list):
+            raise RunaiError("Run:ai workloads response has no valid workloads list.")
+        page = data["workloads"]
+        if any(not isinstance(workload, dict) for workload in page):
+            raise RunaiError("Run:ai workloads response contains an invalid workload.")
         result.pages_fetched += 1
 
         for workload in page:
@@ -70,7 +74,10 @@ def fetch_all_workloads(
                 seen_ids.add(workload_id)
             result.workloads.append(workload)
 
-        if data.get("next") in (None, "") or not page:
+        if data.get("next") in (None, ""):
+            break
+        if not page:
+            result.truncated = True
             break
         offset += len(page)
 
